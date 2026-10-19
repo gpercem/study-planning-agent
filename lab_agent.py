@@ -5,8 +5,8 @@ from datetime import datetime
 MEMORY_FILE = Path("agent_memory.json")
 
 TARGETS = {
-    Path("notes/week1.md"): "Week 1 Notes\n\nCreated by the mini agent.",
-    Path("agent_output.txt"): "The mini agent completed its week 1 task."
+    Path("notes/week1.md"): "# Week 1 Notes\n\nCreated by the mini agent.\n",
+    Path("agent_output.txt"): "The mini agent completed its Week 1 setup task.\n",
 }
 
 
@@ -17,7 +17,10 @@ def load_memory():
 
 
 def save_memory(memory):
-    MEMORY_FILE.write_text(json.dumps(memory, indent=2), encoding="utf-8")
+    MEMORY_FILE.write_text(
+        json.dumps(memory, indent=2),
+        encoding="utf-8"
+    )
 
 
 def observe():
@@ -27,7 +30,9 @@ def observe():
 
 def decide(missing_files):
     """Choose the next action."""
-    return missing_files[0] if missing_files else None
+    if not missing_files:
+        return None
+    return missing_files[0]
 
 
 def write_file_tool(path):
@@ -37,28 +42,31 @@ def write_file_tool(path):
 
 
 def remember(memory, message):
-    """Store a message in the agent's memory."""
-    memory.append({"time": datetime.now().isoformat(), "event": message})
+    memory.append({
+        "time": datetime.now().isoformat(timespec="seconds"),
+        "event": message,
+    })
     save_memory(memory)
 
 
 def run_agent():
     memory = load_memory()
+    print("Goal: make sure the Week 1 project artefacts exist.")
 
     while True:
         missing = observe()
         next_file = decide(missing)
 
         if next_file is None:
-            remember(memory, "Completed.")
-            print("All tasks completed.")
-            return
+            remember(memory, "Goal complete")
+            print("Goal complete. No more actions are required.")
+            break
 
         print(f"Observed missing file: {next_file}")
-        print(f"Decision: Create {next_file}")
+        print(f"Decision: create {next_file}")
         write_file_tool(next_file)
-        remember(memory, f"Created {next_file} at {datetime.now().isoformat()}")
-        print(f"Created {next_file}.")
+        remember(memory, f"Created {next_file}")
+        print(f"Action completed: {next_file}\n")
 
 
 if __name__ == "__main__":
