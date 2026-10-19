@@ -10,7 +10,9 @@ from agent.orchestrator import StudyPlanningOrchestrator  # Import the applicati
 
 from adapters.fake_calendar import FakeCalendarAdapter  # Import the concrete calendar adapter selected for this demonstration.
 
-from adapters.json_memory import JsonMemoryStore  # Import the concrete persistent-memory adapter selected for this demonstration.
+from adapters.sqlite_memory import SQLiteMemoryStore  # Import persistent memory backed by the Week 6 database.
+
+from adapters.sqlite_study_repository import SQLiteStudyRepository  # Import the SQLite adapter for business and agent state.
 
 def build_demo_input():  # Define deterministic input so students can compare runs with the Week 4 behavioral models. 
 
@@ -46,9 +48,21 @@ if __name__ == "__main__":  # Execute the following composition-root code only w
 
     calendar = FakeCalendarAdapter(should_fail=calendar_fails)  # Construct the concrete CalendarPort adapter chosen for this run. 
 
-    memory = JsonMemoryStore()  # Construct the concrete MemoryStore adapter chosen for this run. 
+    database_path = "study_planning.db"  # Keep the runtime database in the project folder; .gitignore excludes it.
 
-    application = StudyPlanningOrchestrator(planner=planner, calendar=calendar, memory=memory)  # Inject all dependencies into the orchestrator in one visible composition root. 
+    repository = SQLiteStudyRepository(database_path)  # Construct the database adapter at the composition root.
+
+    repository.initialize()  # Create the database tables from the versioned schema when needed.
+
+    repository.save_student(student)  # Persist the student before rows reference its key.
+
+    repository.save_assignments(student.student_id, selected_assignments)  # Persist the supplied assignment records.
+
+    request_id = repository.create_request(student.student_id)  # Start one persistent record for this workflow run.
+
+    memory = SQLiteMemoryStore(database_path, request_id=request_id)  # Persist chronological agent events under this request.
+
+    application = StudyPlanningOrchestrator(planner=planner, calendar=calendar, memory=memory, repository=repository, request_id=request_id)  # Inject persistence without adding database details to the planner.
 
     plan = application.generate_plan(student=student, assignments=selected_assignments)  # Run the same planning use case that was modeled behaviorally in Week 4. 
 
