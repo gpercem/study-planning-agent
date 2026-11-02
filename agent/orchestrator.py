@@ -6,7 +6,7 @@ from ports.calendar_port import CalendarUnavailableError  # Import the provider-
 
 class StudyPlanningOrchestrator:  # Define the application component that coordinates observation, tool use, planning, memory, and result delivery. 
 
-    def __init__(self, planner, calendar, memory, repository=None, request_id=None):  # Receive dependencies from the composition root instead of constructing concrete classes internally.
+    def __init__(self, planner, calendar, memory, repository=None):  # Receive dependencies from the composition root instead of constructing concrete classes internally.
 
         self.planner = planner  # Store the planning component behind a small cohesive responsibility. 
 
@@ -16,7 +16,7 @@ class StudyPlanningOrchestrator:  # Define the application component that coordi
 
         self.repository = repository  # Store the optional persistence port used by the Week 6 application.
 
-        self.request_id = request_id  # Keep the planning request identifier for its state and tool-call records.
+        self.request_id = None  # Keep the planning request identifier for its state and tool-call records.
 
         self.state = AgentState.IDLE  # Start the agent workflow in the Idle state. 
 
@@ -26,15 +26,25 @@ class StudyPlanningOrchestrator:  # Define the application component that coordi
 
         print(f"STATE -> {self.state.value}")  # Print the state transition so the run remains easy to compare with the Week 4 state diagram. 
 
-        self.memory.append(f"State: {self.state.value}")  # Persist the transition through the MemoryStore abstraction. 
+        self.memory.append(f"State: {self.state.value}", request_id=self.request_id)  # Persist the transition through the MemoryStore abstraction.
 
         if self.repository is not None and self.request_id is not None:  # Persist task state when a repository was supplied.
 
-            self.repository.update_request_state(self.request_id, self.state)  # Store the latest workflow state.
+            self.repository.update_request_state(self.request_id, self.state.value)  # Store the latest workflow state.
 
     def generate_plan(self, student, assignments):  # Define the main application use case coordinated by the orchestrator. 
 
         print(f"REQUEST -> Generate weekly plan for {student.name}")  # Show the incoming user goal that starts the workflow. 
+
+        if self.repository is not None:  # Persist inputs before creating records that reference them.
+
+            self.repository.save_student(student)  # Store the student referenced by this request and its plan.
+
+            self.repository.save_assignments(student.student_id, assignments)  # Store assignments referenced by plan items.
+
+            self.request_id = self.repository.create_request(student.student_id)  # Track each workflow with its own request.
+
+            print(f"REQUEST -> {self.request_id} created for {student.name}")  # Display the persistent request identifier.
 
         self.move_to(AgentState.OBSERVING)  # Enter Observing before validating the supplied assignment list. 
 
@@ -56,7 +66,7 @@ class StudyPlanningOrchestrator:  # Define the application component that coordi
 
                 self.repository.log_tool_call(self.request_id, "calendar.get_availability", "success", f"Received {len(availability)} availability slots.")  # Persist the successful calendar call.
 
-            self.memory.append("Tool result: calendar availability received")  # Store a provider-independent event through the memory abstraction. 
+            self.memory.append("Tool result: calendar availability received", request_id=self.request_id)  # Store a provider-independent event through the memory abstraction.
 
         except CalendarUnavailableError as error:  # Handle the provider-independent error exposed by CalendarPort. 
 
@@ -76,12 +86,14 @@ class StudyPlanningOrchestrator:  # Define the application component that coordi
 
         if self.repository is not None:  # Persist the generated plan through the repository abstraction.
 
-            self.repository.save_plan(plan)  # Store its header and plan items as related rows.
+            plan_id = self.repository.save_plan(plan)  # Store its header and plan items as related rows.
 
-        self.memory.append("Generated study plan")  # Persist successful plan generation through the MemoryStore port. 
+            print(f"DATABASE -> study plan {plan_id} saved")  # Confirm that the generated plan was persisted.
+
+        self.memory.append("Generated study plan", request_id=self.request_id)  # Persist successful plan generation through the MemoryStore port.
 
         self.move_to(AgentState.COMPLETED)  # Enter Completed after the planner has returned the final plan. 
 
         print("RESULT -> Study plan generated")  # Tell the presentation layer that the goal completed successfully. 
 
-        return plan  # Return the generated StudyPlan to the caller. 
+        return plan  # Return the generated StudyPlan to the caller.

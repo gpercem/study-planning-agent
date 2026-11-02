@@ -48,3 +48,9 @@ The schema separates students, assignments, plans, plan items, planning requests
 | 3NF | Are we avoiding copied facts that can be obtained through relationships? | `ASSIGNMENTS` stores `student_id`, not a repeated `student_name`. |
 
 If Alex changes their name, a normalized design updates one `STUDENTS` row. A duplicated design could require editing every assignment or plan row that copied the old name.
+
+## Insertion and deletion anomalies
+
+In a single combined table, adding a student before any assignment exists can require empty assignment fields or a fabricated assignment. Separate `STUDENTS` rows allow the student and a waiting planning request to exist without assignments.
+
+Deleting the last scheduled item from a combined table could also erase the only copy of a student's name or assignment details. Separate `STUDENTS`, `ASSIGNMENTS`, and `PLAN_ITEMS` preserve those independent facts. Foreign keys reject orphan references rather than silently disconnecting a plan item from its assignment.

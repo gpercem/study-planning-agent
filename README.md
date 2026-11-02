@@ -12,19 +12,29 @@ The project is developed incrementally. Each laboratory adds software engineerin
  
 ## Current Repository Structure 
  
-```text 
-study-planning-agent/ 
-|-- README.md 
-|-- lab_agent.py 
-|-- agent_memory.json 
-|-- agent_output.txt 
-|-- notes/ 
-|   `-- week1.md 
-`-- docs/ 
-    |-- stakeholders.md 
-    |-- requirements.md 
-    |-- user-stories.md 
-    `-- use-cases.md 
+```text
+study-planning-agent/
+|-- README.md
+|-- run.py
+|-- inspect_database.py
+|-- lab_agent.py
+|-- agent/
+|-- domain/
+|-- ports/
+|-- adapters/
+|-- db/
+|   `-- schema.sql
+|-- tests/
+|   `-- test_persistence.py
+|-- notes/
+`-- docs/
+    |-- architecture/
+    |-- models/
+    |-- data-model/
+    |-- stakeholders.md
+    |-- requirements.md
+    |-- user-stories.md
+    `-- use-cases.md
 ``` 
  
 ## Week 1 - Git Collaboration and AI Agent Fundamentals 
@@ -93,11 +103,48 @@ Week 2 adds stakeholder analysis, functional and non-functional requirements, AI
  
 ## Application Status 
  
-The executable `lab_agent.py` application is unchanged from Week 1. Week 2 changes the specification and project documentation, not the implementation. 
+The current application runs through `run.py`, with domain objects, a planner and orchestrator, persistence ports, and SQLite adapters. `lab_agent.py` remains the original Week 1 demonstration.
  
 ## Current Project Status 
  
 - Week 1: completed - Git workflow and introductory agent simulator 
 - Week 2: completed - requirements engineering and use-case modeling 
-- Week 3: next - UML structural modeling
- 
+- Week 3: completed - structural models and Python domain model
+- Week 4: completed - behavioral models and executable agent workflow
+- Week 5: completed - architectural decomposition and interfaces
+- Week 6: completed - conceptual data model, relational design, normalization and SQLite persistence
+- Week 7: next - coding standards, code review, branching and traceability
+
+## Week 6 - Data Modeling and Persistence
+
+Week 6 maps the Study Planning Agent domain model to a normalized relational schema and adds SQLite persistence using Python's standard library. Students, assignments, plans, and plan items are stored as business data. Planning-request state, memory events, and calendar tool calls persist the agent workflow.
+
+The [data-model documentation](docs/data-model/README.md) explains the conceptual model, relational design, normalization, mapping, and SQL inspection queries. The executable schema is [db/schema.sql](db/schema.sql). Database details stay in the adapters; the domain and planner contain no SQLite code.
+
+From the repository root, run the success scenario and inspect its stored rows:
+
+```powershell
+python run.py --reset-db
+python inspect_database.py
+```
+
+Expected counts are 1 student, 2 assignments, 1 planning request, 1 study plan, 2 plan items, 6 memory events, and 1 successful tool call. The request ends in `Completed`. Inspection joins the normalized tables to reconstruct the latest plan.
+
+Check the alternative outcomes:
+
+```powershell
+python run.py --reset-db --no-assignments
+python inspect_database.py
+python run.py --reset-db --calendar-fail
+python inspect_database.py
+```
+
+Missing input ends in `WaitingForInput`, with no assignments, plans, or tool calls and 2 memory events. Calendar failure ends in `Failed`, with 2 assignments, no plans, 3 memory events, and 1 failed tool call. Each scenario stores 1 student and 1 request. Memory and tool events reference their planning request.
+
+`--reset-db` deletes the local demonstration database and starts fresh. Omit it to retain previous requests and plans. Repeated runs update the same demo student and assignments while adding a new planning request each time. Runtime `*.db`, `*.db-shm`, and `*.db-wal` files are ignored by Git; `db/schema.sql` is version controlled.
+
+Run the persistence checks, which use temporary databases:
+
+```powershell
+python -m unittest discover -s tests -v
+```
