@@ -14,10 +14,7 @@ erDiagram
 ```
 
 Teaching interpretation:
-
 - `PLAN_ITEM` is an association concept between a plan and an assignment.
 - `PLANNING_REQUEST` stores task state for one agent workflow.
-- `MEMORY_EVENT` stores persistent memory and history.
+- `MEMORY_EVENT` stores persistent memory/history.
 - `TOOL_CALL` stores trace information about external actions.
-
-Business planning data and agent trace data are related through the student and planning request, while remaining separate concepts.

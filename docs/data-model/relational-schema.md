@@ -1,7 +1,5 @@
 # Relational Schema Model
 
-The relational schema adds tables, attributes, primary keys, foreign keys, and SQLite types to the conceptual model.
-
 ```mermaid
 erDiagram
     STUDENTS {
@@ -59,15 +57,4 @@ erDiagram
     PLANNING_REQUESTS ||--o{ TOOL_CALLS : logs
 ```
 
-`db/schema.sql` implements this model.
-
-## Why `PLAN_ITEMS` exists
-
-A study plan contains several assignments, and the same assignment can appear in different plans over time. `PLAN_ITEMS` connects those two relations and stores facts about that scheduling relationship: `scheduled_slot` and `planned_hours`.
-
-| Key | Example | Purpose |
-|---|---|---|
-| Primary key | `students.student_id` | Uniquely identifies a row. |
-| Foreign key | `assignments.student_id` | Connects an assignment to its owner. |
-| Foreign key | `plan_items.plan_id` | Connects a scheduled item to its plan. |
-| Foreign key | `plan_items.assignment_id` | Connects a scheduled item to the assignment it schedules. |
+This model is implemented by `db/schema.sql`.

@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS study_plans (
     FOREIGN KEY (student_id) REFERENCES students(student_id)
 );
 
--- PLAN_ITEMS resolves the plan-to-assignment relationship and stores scheduling facts.
+-- PLAN_ITEMS resolves the plan-to-assignment relationship and stores attributes of the scheduling relationship.
 CREATE TABLE IF NOT EXISTS plan_items (
     plan_item_id INTEGER PRIMARY KEY AUTOINCREMENT,
     plan_id INTEGER NOT NULL,
