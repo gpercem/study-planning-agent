@@ -82,6 +82,8 @@ study-planning-agent/
 |   |   |-- sprint-plan.md
 |   |   |-- sprint-review.md
 |   |   `-- xp-tdd-notes.md
+|   |-- safe-scheduling/
+|   |   `-- README.md
 |   |-- testing/
 |   |   |-- acceptance-scenarios.md
 |   |   |-- agent-evaluation.md
@@ -192,6 +194,25 @@ boundary, SQLite persistence and PlanningPolicy. Reflection only runs after
 - Verification: `python -m unittest discover -s tests -v` (13 passing tests).
 - Runtime: `python run.py --reset-db` and `python inspect_database.py`.
 
+## Safe Scheduling and Agent Reflection Challenge
+
+This extension adds conflict-aware reflection and safe rejection handling on top of the Week 11 multi-agent workflow:
+- `ReflectionAgent` (`agent/reflection_agent.py`) identifies the exact duplicate calendar slots in conflicting schedules.
+- `AgentCoordinator` (`agent/coordinator.py`) prevents rejected plans from being returned to the user, moves the workflow to `AgentState.REJECTED` (`agent/states.py`), and persists both the `Rejected` request status and rejection reason in SQLite (`memory_events` and `planning_requests`).
+- `run.py` supports `--conflict` (3 assignments competing for 2 calendar slots) to demonstrate conflict rejection.
+- `evaluate_agent.py` evaluates 5 scenarios (`standard_success`, `short_success`, `missing_input`, `calendar_failure`, `schedule_conflict`).
+
+Documentation and Mermaid diagrams: [`docs/safe-scheduling/README.md`](docs/safe-scheduling/README.md).
+
+Run from the project root:
+
+```powershell
+python -m unittest discover -s tests -v
+python evaluate_agent.py
+python run.py --reset-db --conflict
+python inspect_database.py
+```
+
 ## Current Project Status
 
 - Week 1: completed - Git workflow and introductory agent simulator
@@ -205,3 +226,4 @@ boundary, SQLite persistence and PlanningPolicy. Reflection only runs after
 - Week 9: completed - SOLID refactoring, Factory/Adapter/Decorator design patterns, and regression verification
 - Week 10: completed - automated testing, TDD, and agent evaluation
 - Week 11: completed - planning, reflection, coordination, memory evidence and Mermaid documentation
+- Safe Scheduling Challenge: completed - conflict detection, rejected-plan blocking, SQLite state/memory evidence, 17 passing tests, and 5-scenario evaluation
