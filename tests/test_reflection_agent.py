@@ -36,6 +36,14 @@ class ReflectionAgentUnitTests(unittest.TestCase):  # Test reflection without SQ
         self.assertFalse(result.accepted)  # Reject the violation.
         self.assertIn("one or more sessions violate the planning policy", result.issues)  # Explain.
 
+    def test_rejects_duplicate_calendar_slot(self):  # Check that conflicting slots are rejected.
+        plan = StudyPlan(self.student)  # Create a candidate with overlapping calendar slots.
+        plan.items.append(PlanItem(self.first, "Monday 14:00-16:00", 2.0))
+        plan.items.append(PlanItem(self.second, "Monday 14:00-16:00", 1.5))
+        result = self.reviewer.review(self.assignments, plan)
+        self.assertFalse(result.accepted)
+        self.assertIn("duplicate calendar slot detected: Monday 14:00-16:00", result.issues)
+
 
 if __name__ == "__main__":  # Allow focused manual execution.
     unittest.main()  # Execute the reflection unit tests.

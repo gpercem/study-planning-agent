@@ -9,9 +9,12 @@ from adapters.logging_calendar import LoggingCalendarDecorator  # Week 9 Decorat
 from adapters.sqlite_database import connect, initialize_database  # Database access.
 from adapters.sqlite_memory import SQLiteMemoryStore  # Persistent memory component.
 from adapters.sqlite_repository import SQLiteStudyRepository  # Persistent task and plan state.
+from agent.coordinator import AgentCoordinator  # Coordinate planning and reflection for conflict acceptance tests.
 from agent.orchestrator import StudyPlanningOrchestrator  # The complete agent workflow.
 from agent.planner import Planner  # Planning logic.
+from agent.planning_agent import PlanningAgent  # Planning role wrapper.
 from agent.planning_policy import PlanningPolicy  # Two-hour duration policy.
+from agent.reflection_agent import ReflectionAgent  # Reflection role for conflict checking.
 from domain.models import Assignment, Student  # Domain input objects.
 
 class AcceptanceWorkflowTests(unittest.TestCase):  # Express user-visible Given/When/Then.
@@ -82,6 +85,43 @@ class AcceptanceWorkflowTests(unittest.TestCase):  # Express user-visible Given/
             self.assertEqual(0, len(plan.items))
             self.assertEqual("Failed", state)
             self.assertEqual(1, failed)
+
+    def test_given_conflicting_schedule_when_coordinated_then_plan_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            database = Path(folder) / "conflict.db"
+            initialize_database(database)
+            policy = PlanningPolicy()
+            calendar = LoggingCalendarDecorator(FakeCalendarAdapter())
+            memory = SQLiteMemoryStore(database)
+            repository = SQLiteStudyRepository(database)
+            orchestrator = StudyPlanningOrchestrator(
+                planner=Planner(policy=policy), calendar=calendar,
+                memory=memory, repository=repository
+            )
+            coordinator = AgentCoordinator(
+                PlanningAgent(orchestrator), ReflectionAgent(policy), memory
+            )
+            student = Student(student_id=1, name="Acceptance Student")
+            assignments = [
+                Assignment(603, "Course A", date(2026, 11, 13), 1.5, 1),
+                Assignment(604, "Course B", date(2026, 11, 14), 1.5, 2),
+                Assignment(605, "Course C", date(2026, 11, 15), 1.5, 3),
+            ]
+            with redirect_stdout(io.StringIO()):
+                plan = coordinator.run(student, assignments)
+            connection = connect(database)
+            try:
+                state = connection.execute(
+                    "SELECT status FROM planning_requests ORDER BY request_id DESC LIMIT 1"
+                ).fetchone()[0]
+                rejected_events = connection.execute(
+                    "SELECT COUNT(*) FROM memory_events WHERE message LIKE 'Reflection rejected%'"
+                ).fetchone()[0]
+            finally:
+                connection.close()
+            self.assertEqual(0, len(plan.items))  # Conflicting plan must not be returned.
+            self.assertEqual("Rejected", state)
+            self.assertEqual(1, rejected_events)
 
 if __name__ == "__main__":
     unittest.main()

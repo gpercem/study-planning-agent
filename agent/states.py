@@ -7,4 +7,5 @@ class AgentState(Enum):  # Define the states used by the refactored Week 5 orche
     CALLING_TOOL = "CallingCalendarTool"  # Represent the state while the calendar port is being invoked.
     PLANNING = "Planning"  # Represent the state while the Planner creates plan items.
     COMPLETED = "Completed"  # Represent successful goal completion.
+    REJECTED = "Rejected"  # Represent a candidate plan rejected by reflection.
     FAILED = "Failed"  # Represent a controlled external-tool or workflow failure.

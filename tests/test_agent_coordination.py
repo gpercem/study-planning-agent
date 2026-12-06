@@ -19,21 +19,24 @@ from domain.models import Assignment, Student  # Build domain input.
 
 
 class AgentCoordinationIntegrationTests(unittest.TestCase):  # Exercise the real integrated stack.
+    def build_coordinator(self, database_path):  # Helper to build the coordinator with real SQLite adapters.
+        initialize_database(database_path)
+        policy = PlanningPolicy()
+        planner = Planner(policy=policy)
+        calendar = LoggingCalendarDecorator(FakeCalendarAdapter())
+        memory = SQLiteMemoryStore(database_path)
+        repository = SQLiteStudyRepository(database_path)
+        orchestrator = StudyPlanningOrchestrator(
+            planner=planner, calendar=calendar, memory=memory, repository=repository
+        )
+        planning_agent = PlanningAgent(orchestrator)
+        reflection_agent = ReflectionAgent(policy)
+        return AgentCoordinator(planning_agent, reflection_agent, memory)
+
     def test_completed_plan_is_reflected_and_memory_records_acceptance(self):  # Verify persistence.
         with tempfile.TemporaryDirectory() as temp_directory:  # Isolate database side effects.
             database_path = Path(temp_directory) / "coordination.db"  # Choose disposable SQLite.
-            initialize_database(database_path)  # Create the schema inside that database.
-            policy = PlanningPolicy()  # Build one shared session-length policy.
-            planner = Planner(policy=policy)  # Build the production planner.
-            calendar = LoggingCalendarDecorator(FakeCalendarAdapter())  # Wrap a fake provider.
-            memory = SQLiteMemoryStore(database_path)  # Use real persistent agent memory.
-            repository = SQLiteStudyRepository(database_path)  # Use the real data repository.
-            orchestrator = StudyPlanningOrchestrator(  # Compose the existing application workflow.
-                planner=planner, calendar=calendar, memory=memory, repository=repository
-            )  # Complete production-like orchestration.
-            planning_agent = PlanningAgent(orchestrator)  # Add the planning specialist.
-            reflection_agent = ReflectionAgent(policy)  # Add the reviewing specialist.
-            coordinator = AgentCoordinator(planning_agent, reflection_agent, memory)  # Link roles.
+            coordinator = self.build_coordinator(database_path)
             student = Student(1, "Coordination Student")  # Define the request owner.
             assignments = [  # Define a valid planning goal with one assignment.
                 Assignment(801, "Agent Integration", date(2026, 11, 20), 1.5, 1)
@@ -50,6 +53,61 @@ class AgentCoordinationIntegrationTests(unittest.TestCase):  # Exercise the real
             self.assertEqual(1, len(plan.items))  # Require the planning goal to produce work.
             self.assertEqual(1, reflection_events)  # Require exactly one durable review verdict.
             self.assertIn("REFLECTION -> ACCEPTED", capture.getvalue())  # Require trace evidence.
+
+    def test_conflicting_schedule_is_rejected_and_not_returned(self):  # Reject conflicting plans safely.
+        with tempfile.TemporaryDirectory() as temp_directory:
+            database_path = Path(temp_directory) / "conflict.db"
+            coordinator = self.build_coordinator(database_path)
+            student = Student(1, "Conflict Student")
+            assignments = [  # 3 assignments for 2 FakeCalendarAdapter slots causes a duplicate slot.
+                Assignment(802, "Task One", date(2026, 11, 20), 1.5, 1),
+                Assignment(803, "Task Two", date(2026, 11, 21), 1.5, 2),
+                Assignment(804, "Task Three", date(2026, 11, 22), 1.5, 3),
+            ]
+            capture = io.StringIO()
+            with redirect_stdout(capture):
+                plan = coordinator.run(student, assignments)
+            connection = connect(database_path)
+            try:
+                request_row = connection.execute(
+                    "SELECT request_id, status FROM planning_requests ORDER BY request_id DESC LIMIT 1"
+                ).fetchone()
+                rejection_messages = connection.execute(
+                    "SELECT message FROM memory_events WHERE request_id = ? AND message LIKE 'Reflection rejected%'",
+                    (request_row[0],),
+                ).fetchall()
+            finally:
+                connection.close()
+            self.assertEqual(0, len(plan.items))  # Rejected plan must not be returned as valid.
+            self.assertIsNotNone(coordinator.last_reflection)
+            self.assertFalse(coordinator.last_reflection.accepted)
+            self.assertEqual("Rejected", request_row[1])
+            self.assertEqual(1, len(rejection_messages))
+            self.assertIn("duplicate calendar slot detected", rejection_messages[0][0])
+            self.assertIn("REFLECTION -> REJECTED", capture.getvalue())
+            self.assertNotIn("REFLECTION -> ACCEPTED", capture.getvalue())
+
+    def test_missing_input_skips_reflection(self):  # Do not reflect when assignments are missing.
+        with tempfile.TemporaryDirectory() as temp_directory:
+            database_path = Path(temp_directory) / "missing.db"
+            coordinator = self.build_coordinator(database_path)
+            student = Student(1, "Waiting Student")
+            with redirect_stdout(io.StringIO()):
+                plan = coordinator.run(student, [])
+            connection = connect(database_path)
+            try:
+                status = connection.execute(
+                    "SELECT status FROM planning_requests ORDER BY request_id DESC LIMIT 1"
+                ).fetchone()[0]
+                stopped_events = connection.execute(
+                    "SELECT COUNT(*) FROM memory_events WHERE message = 'Coordination stopped before reflection: WaitingForInput'"
+                ).fetchone()[0]
+            finally:
+                connection.close()
+            self.assertEqual(0, len(plan.items))
+            self.assertIsNone(coordinator.last_reflection)
+            self.assertEqual("WaitingForInput", status)
+            self.assertEqual(1, stopped_events)
 
 
 if __name__ == "__main__":  # Allow focused debugging.

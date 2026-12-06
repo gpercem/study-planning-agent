@@ -6,6 +6,8 @@ class Planner:  # Convert assignments and calendar slots into a study plan.
         self.policy = policy if policy is not None else PlanningPolicy()  # Use the default policy.
 
     def create_plan(self, student, assignments, availability):  # Build a deterministic plan.
+        if not availability:  # Avoid division by zero if no calendar slots are available.
+            return StudyPlan(student=student)  # Return an empty plan safely.
         ordered = sorted(assignments, key=lambda item: (item.priority, item.deadline))  # Set priority order.
         plan = StudyPlan(student=student)  # Start with an empty plan for the supplied student.
         for index, assignment in enumerate(ordered):  # Schedule each input assignment.
