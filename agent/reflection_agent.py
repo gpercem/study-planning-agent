@@ -35,9 +35,17 @@ class ReflectionAgent:  # Review a plan without generating or editing the plan i
         else:  # Explain why the proposed plan cannot be approved.
             issues.append("one or more sessions violate the planning policy")  # Keep rejection clear.
         slot_values = [item.scheduled_slot for item in plan.items]  # Collect selected slots.
-        if len(slot_values) == len(set(slot_values)):  # Require unique slots in this demo.
+        seen_slots = set()  # Track slots we have already seen.
+        duplicate_slots = []  # Collect repeated slots in the order they appear.
+        for slot in slot_values:  # Check each slot for collisions.
+            if slot in seen_slots:  # This slot was already used by another item.
+                if slot not in duplicate_slots:  # Report each conflicting slot name once.
+                    duplicate_slots.append(slot)
+            else:
+                seen_slots.add(slot)
+        if not duplicate_slots:  # Require unique slots so sessions do not collide.
             checks.append("calendar slots are unique")  # Record that collisions were absent.
-        else:  # A repeated slot would create a scheduling conflict in this simple example.
-            issues.append("duplicate calendar slot detected")  # Report the collision.
+        else:  # A repeated slot creates a scheduling conflict.
+            issues.append("duplicate calendar slot detected: " + ", ".join(duplicate_slots))  # Report the conflicting slot(s).
         accepted = len(issues) == 0  # Accept only when every enforced condition holds.
         return ReflectionResult(accepted=accepted, checks=checks, issues=issues)  # Return evidence.

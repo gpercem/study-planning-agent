@@ -21,4 +21,7 @@ if __name__ == "__main__":  # Execute the following inspection code only when th
     rows = connection.execute("SELECT assignments.title, plan_items.scheduled_slot, plan_items.planned_hours FROM plan_items JOIN assignments ON assignments.assignment_id = plan_items.assignment_id WHERE plan_items.plan_id = (SELECT MAX(plan_id) FROM study_plans) ORDER BY plan_items.plan_item_id").fetchall()  # Join PLAN_ITEMS with ASSIGNMENTS to reconstruct the latest plan details.
     for title, slot, hours in rows:  # Iterate through the reconstructed plan rows returned by the join query.
         print(f"PLAN ROW -> {slot}: {title} ({hours} h)")  # Display relational data in a form comparable with the domain-object output.
+    memory_rows = connection.execute("SELECT request_id, message FROM memory_events ORDER BY memory_event_id").fetchall()  # Read persisted state and reflection memory events.
+    for req_id, message in memory_rows:  # Display the chronological memory trail.
+        print(f"MEMORY -> request={req_id}: {message}")
     connection.close()  # Release the database resource after inspection is complete.
